@@ -20,6 +20,10 @@
 
    آخر تحديث للبيانات: 15 ديسمبر 2026 — الإجمالي 82 وحدة.
    ============================================================================ */
+/* رقم إصدار البيانات: ارفعه (b ثم c ثم d ...) كل مرة تعدّل منتجات أو أسعار،
+   عشان زوار الموقع يشوفوا التحديث بدل النسخة القديمة المحفوظة عندهم. */
+window.DLS_VERSION = '2026-12-15-b';
+
 window.DLS_PRODUCTS = [
 
   /* ---------------------------- HP (20) ---------------------------- */
@@ -27,7 +31,7 @@ window.DLS_PRODUCTS = [
   { id: 'hp-elitebook-830-g8-x360', brand: 'HP', model: 'EliteBook 830 G8 x360', specs: 'i5 الجيل 11 • 16GB • 256GB', count: 4, condition: null, type: 'laptop', price: null },
   { id: 'hp-zbook-power-g9', brand: 'HP', model: 'ZBook Power G9', specs: 'i7 الجيل 12 • 32GB • 512GB • NVIDIA A1000', count: 3, condition: null, type: 'laptop', price: null },
   { id: 'hp-elitebook-6-g1i', brand: 'HP', model: 'EliteBook 6 G1i', specs: '', count: 1, condition: null, type: 'laptop', price: null },
-  { id: 'hp-omen-5-rtx3070', brand: 'HP', model: 'Omen 5', specs: 'كارت RTX 3070 8GB', count: 1, condition: null, type: 'laptop', price: null },
+  { id: 'hp-omen-5-rtx3070', brand: 'HP', model: 'Omen 5', specs: 'كارت RTX 3070 8GB', count: 1, condition: null, type: 'laptop', price: 50000 },
   { id: 'hp-model-unknown', brand: 'HP', model: null, specs: '', count: 2, condition: null, type: 'laptop', price: null },
 
   /* -------------------------- Lenovo (5) --------------------------- */

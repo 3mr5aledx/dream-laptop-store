@@ -171,7 +171,7 @@ function applySettings(cfg) {
 }
 applySettings(LS.get('settings', null));
 const S = {
-  products: (LS.get('dataVer', '') === '2026-12-15-a' ? LS.get('products', null) : null) || seedProducts(),
+  products: (LS.get('dataVer', '') === (window.DLS_VERSION || '2026-12-15-a') ? LS.get('products', null) : null) || seedProducts(),
   coupons: LS.get('coupons', null) || seedCoupons(),
   shipping: LS.get('shipping', null) || seedShipping(),
   reviews: (LS.get('reviews', null) || seedReviews()).filter(r => !/^r[1-6]$/.test(String(r.id))),
@@ -188,7 +188,7 @@ const S = {
 };
 const save = k => LS.set(k, S[k]);
 ['products', 'coupons', 'shipping', 'reviews', 'blog'].forEach(save);
-LS.set('dataVer', '2026-12-15-a');
+LS.set('dataVer', (window.DLS_VERSION || '2026-12-15-a'));
 const getP = id => S.products.find(p => p.id === id);
 const reviewsOf = id => S.reviews.filter(r => r.pid === id);
 const avgRating = id => { const r = reviewsOf(id); return r.length ? r.reduce((a, b) => a + b.rating, 0) / r.length : 0; };
