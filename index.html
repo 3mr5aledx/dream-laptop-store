@@ -900,8 +900,8 @@ R.checkout = () => {
 <aside class="card p-5 self-start lg:sticky" style="top:140px" aria-label="ملخص الطلب"><h2 class="font-extrabold text-lg mb-3">ملخص الطلب</h2>
 <ul class="space-y-2 mb-4 text-sm">${t.lines.map(({ p, qty }) => `<li class="flex justify-between gap-2"><span>${esc(p.name)} <b class="t-muted">× ${qty}</b></span><b class="whitespace-nowrap">${hasPrice(p) ? money(p.price * qty) : '<span class="t-muted text-xs">عند الطلب</span>'}</b></li>`).join('')}</ul>
 <div id="sumBox">${sumInner(S.gov)}</div>
-<button class="btn btn-cta btn-block mt-4" type="submit">${WA_SVG.replace('width="30" height="30"', 'width="20" height="20"')} تأكيد الطلب عبر واتساب</button>
-<p class="text-xs t-muted mt-2 leading-6">بالضغط على الزر سيتم فتح واتساب برسالة جاهزة بتفاصيل طلبك لإرسالها لفريق المبيعات.</p></aside>
+<button class="btn btn-cta btn-block mt-4" type="submit">${WA_SVG.replace('width="30" height="30"', 'width="20" height="20"')} افتح واتساب وابعت الطلب</button>
+<p class="text-xs t-muted mt-2 leading-6">بالضغط على الزر هيتفتح واتساب برسالة فيها تفاصيل طلبك. الطلب مايوصلش للمتجر غير لما تضغط <b dir="ltr">Send</b> جوه واتساب.</p></aside>
 </form></div>`;
   return { title: 'إتمام الطلب', html };
 };
@@ -949,11 +949,18 @@ function submitCheckout(form) {
 R.success = ([id], q) => {
   const o = S.orders.find(x => x.id === id); if (!o) return R.notfound();
   const blocked = q && q.get('blocked') === '1';
-  return { title: 'تم تجهيز طلبك', html: `<div class="container-x py-16 text-center max-w-2xl"><div class="text-7xl mb-3" aria-hidden="true">✅</div><h1 class="sec-title">تم تجهيز طلبك بنجاح!</h1>
-  ${blocked ? '<p class="card p-4 mt-4 t-danger font-bold">⚠️ المتصفح حظر فتح واتساب تلقائيًا. اضغط الزر الأخضر بالأسفل لإرسال طلبك يدويًا.</p>' : ''}
-  <p class="t-muted my-3 leading-8">رقم الطلب <b dir="ltr">${esc(o.id)}</b> — الإجمالي <b class="t-price">${o.total === null ? 'يتحدد بعد تأكيد الأسعار' : money(o.total)}</b>.
-  لإتمام الطلب أرسل رسالة واتساب الجاهزة لفريق المبيعات${o.pay !== 'cod' ? '، <b>ولا تنسَ إرسال صورة إيصال التحويل في نفس المحادثة</b>' : ''}.</p>
-  <div class="flex flex-wrap gap-3 justify-center mt-5"><a class="btn btn-cta" target="_blank" rel="noopener" href="${waLink(o.msg)}">فتح واتساب وإرسال الطلب</a><a class="btn btn-ghost" href="#/track">📦 تتبع طلبك</a><a class="btn btn-ghost" href="#/catalog?reset=1">متابعة التسوق</a></div></div>` };
+  const tot = o.total === null ? 'يتحدد بعد تأكيد الأسعار' : money(o.total);
+  return { title: 'طلبك جاهز للإرسال', html: `<div class="container-x py-12 text-center max-w-2xl"><div class="text-6xl mb-2" aria-hidden="true">📨</div>
+  <h1 class="sec-title">طلبك جاهز — بس لسه ماوصلناش</h1>
+  <div class="card p-5 mt-5 text-start" style="border:2px solid var(--cta);background:color-mix(in srgb,var(--cta) 14%,var(--surface))">
+    <p class="font-extrabold text-lg m-0 leading-9">خطوة واحدة كمان: اضغط الزر الأخضر تحت، وبعدها اضغط <span dir="ltr">Send</span> جوه واتساب.</p>
+    <p class="m-0 mt-2 leading-8">الطلب محفوظ على المتصفح اللي انت عليه بس. المتجر مايشوفهوش غير لما الرسالة تتبعت على واتساب. لو قفلت الصفحة قبل ما تبعت، الطلب مش هيوصلنا.</p>
+  </div>
+  ${blocked ? '<p class="card p-4 mt-4 t-danger font-bold">⚠️ المتصفح منع فتح واتساب تلقائيًا. اضغط الزر الأخضر تحت وابعت الرسالة بنفسك.</p>' : ''}
+  <p class="t-muted my-3 leading-8">رقم المرجع <b dir="ltr">${esc(o.id)}</b> — الإجمالي <b class="t-price">${tot}</b>.</p>
+  <p class="t-muted text-sm leading-8 m-0">التوفر والسعر النهائي بيتأكدوا من المتجر قبل الشحن${o.pay !== 'cod' ? '، وابعت صورة إيصال التحويل في نفس المحادثة' : ''}.</p>
+  <div class="flex flex-wrap gap-3 justify-center mt-6"><a class="btn btn-cta text-lg" target="_blank" rel="noopener" href="${waLink(o.msg)}">افتح واتساب وابعت الطلب</a><a class="btn btn-ghost" href="#/track">طلباتي المحفوظة هنا</a><a class="btn btn-ghost" href="#/catalog">متابعة التسوق</a></div>
+  <p class="t-muted text-xs mt-4">لو واتساب اتفتح عندك، الرسالة موجودة في المحادثة وجاهزة — دوس <span dir="ltr">Send</span> بس.</p></div></div>` };
 };
 /* =====================================================
 21. المقارنة
