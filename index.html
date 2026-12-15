@@ -334,7 +334,6 @@ function cartLines() {
 function addToCart(id, qty = 1, silent = false) {
   const p = getP(id);
   if (!p || p.stock < 1) { toast('هذا المنتج غير متوفر حاليًا', 'err'); return false; }
-  if (!hasPrice(p)) { toast('السعر عند الطلب — كلمنا على واتساب', 'err'); return false; }
   const it = S.cart.find(i => i.id === id), cur = it ? it.qty : 0, nq = Math.min(cur + qty, p.stock);
   if (nq === cur) { toast(`المتاح في المخزون ${p.stock} قطع فقط`, 'err'); return false; }
   if (it) it.qty = nq; else S.cart.push({ id, qty: nq });
@@ -380,14 +379,16 @@ function couponCheck(c, subtotal) {
 const govInfo = g => S.shipping.find(z => z.govs.includes(g)) || null;
 function totals(gov) {
   const lines = cartLines();
-  const subtotal = lines.reduce((a, l) => a + l.p.price * l.qty, 0);
+  const hasUnpriced = lines.some(l => !hasPrice(l.p));
+  const subtotal = lines.reduce((a, l) => a + (hasPrice(l.p) ? l.p.price * l.qty : 0), 0);
   const coupon = S.couponCode ? getCoupon() : null;
   const chk = S.couponCode ? couponCheck(coupon, subtotal) : { ok: false, msg: '' };
   const discount = chk.ok ? chk.amt : 0;
   const zone = gov ? govInfo(gov) : null;
-  const free = CONFIG.freeShippingOver && (subtotal - discount) >= CONFIG.freeShippingOver;
+  const free = !hasUnpriced && CONFIG.freeShippingOver && (subtotal - discount) >= CONFIG.freeShippingOver;
   const shipping = zone ? (free ? 0 : zone.price) : null;
-  return { lines, subtotal, coupon, chk, discount, zone, shipping, free, total: subtotal - discount + (shipping || 0) };
+  const total = hasUnpriced ? null : subtotal - discount + (shipping || 0);
+  return { lines, hasUnpriced, subtotal, coupon, chk, discount, zone, shipping, free, total };
 }
 /* =====================================================
 12. بطاقة المنتج
@@ -406,7 +407,8 @@ function card(p) {
   ${chips.length ? `<div class="flex flex-wrap gap-1">${chips.map(c => `<span class="chip">${esc(c)}</span>`).join('')}</div>` : ''}
   <div class="mt-auto pt-2">${priceHTML(p)}<div class="text-xs mt-1">${stockHTML(p)}</div></div>
   <div class="flex gap-2 pt-1">
-    <a class="btn btn-cta grow" target="_blank" rel="noopener" href="${wa}">${waIc(18)} اطلب</a>
+    <button class="btn btn-cta grow" data-act="add-cart" data-id="${p.id}" data-pq="1">${ic('cart', 18)} أضف للسلة</button>
+    <a class="btn btn-ghost" target="_blank" rel="noopener" href="${wa}" aria-label="اطلب على واتساب" title="اطلب على واتساب">${waIc(18)}</a>
   </div>
 </div>
 </article>`;
@@ -760,8 +762,13 @@ R.product = ([id]) => {
 <div class="mt-4 p-4 rounded-2xl bg-surface-2">${priceHTML(p, true)}<p class="text-sm mt-2">${stockHTML(p)}</p>${!hasPrice(p) ? '<p class="t-muted text-xs mt-1">الأسعار بتتحدد على واتساب حسب الحالة والمواصفات.</p>' : ''}</div>
 ${chips.length ? `<ul class="flex flex-wrap gap-2 mt-4 text-sm" style="list-style:none;padding:0">${chips.map(c => `<li class="chip">${esc(c)}</li>`).join('')}</ul>` : ''}
 <div class="flex flex-wrap items-center gap-3 mt-5">
-  <a class="btn btn-cta grow" target="_blank" rel="noopener" href="${waLink(waMsg)}">${waIc(20)} اطلب على واتساب</a>
-  <button class="btn btn-ghost ${S.wish.includes(p.id) ? 'on' : ''}" data-act="wish" data-id="${p.id}" aria-pressed="${S.wish.includes(p.id)}">${ic('heart', 18)} المفضلة</button>
+  <div class="qty" role="group" aria-label="الكمية"><button data-act="pqty" data-d="-1" aria-label="تقليل الكمية">−</button><span id="pq" aria-live="polite">1</span><button data-act="pqty" data-d="1" data-max="${p.stock}" aria-label="زيادة الكمية">+</button></div>
+  <button class="btn btn-cta grow" data-act="add-cart" data-id="${p.id}" data-pq="1">${ic('cart', 20)} أضف إلى السلة</button>
+</div>
+<div class="flex flex-wrap items-center gap-2 mt-3">
+  <button class="btn btn-primary grow" data-act="buy-now" data-id="${p.id}">اشترِ الآن</button>
+  <a class="btn btn-ghost" target="_blank" rel="noopener" href="${waLink(waMsg)}">${waIc(18)} اسأل على واتساب</a>
+  <button class="btn btn-ghost ${S.wish.includes(p.id) ? 'on' : ''}" data-act="wish" data-id="${p.id}" aria-pressed="${S.wish.includes(p.id)}">${ic('heart', 18)}</button>
 </div>
 <div class="flex flex-wrap gap-2 mt-3">
   <button class="btn btn-ghost btn-sm" data-act="copy-link" data-url="${url}">🔗 نسخ الرابط</button>
@@ -807,12 +814,13 @@ function govOptions(sel) { return `<option value="">— اختر المحافظ�
 function sumInner(gov) {
   const t = totals(gov);
   return `<dl class="space-y-2 text-sm">
-<div class="flex justify-between"><dt class="t-muted">المجموع الفرعي</dt><dd class="font-bold">${money(t.subtotal)}</dd></div>
+<div class="flex justify-between"><dt class="t-muted">المجموع الفرعي</dt><dd class="font-bold">${t.hasUnpriced ? 'السعر عند الطلب' : money(t.subtotal)}</dd></div>
 ${t.discount ? `<div class="flex justify-between t-success"><dt>خصم الكوبون (${esc(t.coupon.code)})</dt><dd class="font-bold">− ${money(t.discount)}</dd></div>` : ''}
 <div class="flex justify-between"><dt class="t-muted">الشحن${t.zone ? ` — ${esc(t.zone.name)}` : ''}</dt><dd class="font-bold">${t.shipping === null ? 'اختر المحافظة' : t.shipping === 0 ? '<span class="t-success">مجاني 🎉</span>' : money(t.shipping)}</dd></div>
 ${t.zone ? `<div class="flex justify-between"><dt class="t-muted">مدة التوصيل المتوقعة</dt><dd class="font-bold">${esc(t.zone.days)}</dd></div>` : ''}
-<div class="flex justify-between text-lg pt-3" style="border-top:1px solid var(--border)"><dt class="font-extrabold">الإجمالي</dt><dd class="font-extrabold t-price">${money(t.total)}</dd></div></dl>
-${CONFIG.freeShippingOver && !t.free ? `<p class="text-xs t-muted mt-2">🚚 أضف منتجات بقيمة ${money(Math.max(0, CONFIG.freeShippingOver - (t.subtotal - t.discount)))} للحصول على شحن مجاني.</p>` : ''}`;
+<div class="flex justify-between text-lg pt-3" style="border-top:1px solid var(--border)"><dt class="font-extrabold">الإجمالي</dt><dd class="font-extrabold t-price">${t.hasUnpriced ? '<span class="t-muted text-base">يتحدد بعد تأكيد الأسعار</span>' : money(t.total)}</dd></div></dl>
+${t.hasUnpriced ? '<p class="text-xs t-muted mt-2 leading-6">في أصناف لسه من غير سعر. هنأكد لك السعر النهائي على واتساب قبل الشحن، والشحن بيتحسب لوحده.</p>' : ''}
+${CONFIG.freeShippingOver && !t.free && !t.hasUnpriced ? `<p class="text-xs t-muted mt-2">🚚 أضف منتجات بقيمة ${money(Math.max(0, CONFIG.freeShippingOver - (t.subtotal - t.discount)))} للحصول على شحن مجاني.</p>` : ''}`;
 }
 const emptyState = (ic_, title, txt, btn = '<a href="#/catalog?reset=1" class="btn btn-primary">تصفح اللابتوبات</a>') => `<div class="container-x py-20 text-center"><div class="text-7xl mb-4" aria-hidden="true">${ic_}</div><h1 class="sec-title">${title}</h1><p class="t-muted my-3">${txt}</p>${btn}</div>`;
 R.cart = () => {
@@ -822,9 +830,9 @@ R.cart = () => {
 <div class="grid lg:grid-cols-3 gap-6"><div class="lg:col-span-2 space-y-3">${t.lines.map(({ p, qty }) => `
 <article class="card p-3 flex flex-wrap gap-3 items-center">
 <a href="#/product/${p.id}" class="imgbox rounded-xl overflow-hidden flex-none" style="width:110px" aria-label="${esc(p.name)}">${imgTag(productImages(p)[0], p.name, 110, 82)}</a>
-<div class="grow min-w-[160px]"><h2 class="font-bold leading-snug"><a href="#/product/${p.id}" class="hover:underline">${esc(p.name)}</a></h2><p class="t-muted text-xs">${condLabel(p)} • ${p.ram}GB • ${storageLabel(p)}</p><p class="t-price font-bold">${money(p.price)}</p></div>
+<div class="grow min-w-[160px]"><h2 class="font-bold leading-snug"><a href="#/product/${p.id}" class="hover:underline">${esc(p.name)}</a></h2><p class="t-muted text-xs">${[condLabel(p)].concat(specChips(p)).join(' • ')}</p><p class="t-price font-bold">${priceTag(p)}</p></div>
 <div class="qty" role="group" aria-label="كمية ${esc(p.name)}"><button data-act="qty" data-id="${p.id}" data-d="-1" aria-label="تقليل">−</button><span>${qty}</span><button data-act="qty" data-id="${p.id}" data-d="1" aria-label="زيادة">+</button></div>
-<b class="min-w-[100px] text-center">${money(p.price * qty)}</b>
+<b class="min-w-[100px] text-center">${hasPrice(p) ? money(p.price * qty) : '<span class="t-muted text-xs">عند الطلب</span>'}</b>
 <button class="icon-btn t-danger" data-act="remove" data-id="${p.id}" aria-label="حذف ${esc(p.name)} من السلة">${ic('trash', 20)}</button>
 </article>`).join('')}
 <a href="#/catalog?reset=1" class="t-link font-bold inline-block mt-2">← متابعة التسوق</a></div>
@@ -882,8 +890,7 @@ R.checkout = () => {
   <div><label class="lbl" for="coName">الاسم بالكامل *</label><input class="input" id="coName" name="name" autocomplete="name" required><p class="err" data-err="name"></p></div>
   <div><label class="lbl" for="coPhone">رقم الموبايل *</label><input class="input" id="coPhone" name="phone" type="tel" inputmode="numeric" pattern="[0-9]*" dir="ltr" placeholder="01XXXXXXXXX" autocomplete="tel" required><p class="err" data-err="phone"></p></div>
   <div><label class="lbl" for="coGov">المحافظة *</label><select class="input" id="coGov" name="gov" data-gov required>${govOptions(S.gov)}</select><p class="err" data-err="gov"></p></div>
-  <div><label class="lbl" for="coCity">المدينة / المنطقة</label><input class="input" id="coCity" name="city" autocomplete="address-level2"></div>
-  <div class="md:col-span-2"><label class="lbl" for="coAddr">العنوان بالتفصيل *</label><textarea class="input" id="coAddr" name="address" placeholder="اسم الشارع، رقم المبنى، الدور، الشقة، علامة مميزة" autocomplete="street-address" required></textarea><p class="err" data-err="address"></p></div>
+  <div class="md:col-span-2"><label class="lbl" for="coAddr">العنوان بالتفصيل *</label><textarea class="input" id="coAddr" name="address" placeholder="المدينة أو المنطقة، اسم الشارع، رقم المبنى، الدور، الشقة، وأقرب علامة مميزة" autocomplete="street-address" required></textarea><p class="err" data-err="address"></p></div>
   <div class="md:col-span-2"><label class="lbl" for="coNotes">ملاحظات (اختياري)</label><textarea class="input" id="coNotes" name="notes" style="min-height:70px"></textarea></div>
 </section>
 <section class="card p-5" aria-labelledby="co2"><h2 id="co2" class="font-extrabold mb-3">طريقة الدفع</h2>
@@ -891,7 +898,7 @@ R.checkout = () => {
   <div id="payInfo" class="mt-4 p-4 rounded-2xl bg-surface-2 text-sm leading-8 space-y-1" aria-live="polite">${payInfo('cod')}</div></section>
 </div>
 <aside class="card p-5 self-start lg:sticky" style="top:140px" aria-label="ملخص الطلب"><h2 class="font-extrabold text-lg mb-3">ملخص الطلب</h2>
-<ul class="space-y-2 mb-4 text-sm">${t.lines.map(({ p, qty }) => `<li class="flex justify-between gap-2"><span>${esc(p.name)} <b class="t-muted">× ${qty}</b></span><b class="whitespace-nowrap">${money(p.price * qty)}</b></li>`).join('')}</ul>
+<ul class="space-y-2 mb-4 text-sm">${t.lines.map(({ p, qty }) => `<li class="flex justify-between gap-2"><span>${esc(p.name)} <b class="t-muted">× ${qty}</b></span><b class="whitespace-nowrap">${hasPrice(p) ? money(p.price * qty) : '<span class="t-muted text-xs">عند الطلب</span>'}</b></li>`).join('')}</ul>
 <div id="sumBox">${sumInner(S.gov)}</div>
 <button class="btn btn-cta btn-block mt-4" type="submit">${WA_SVG.replace('width="30" height="30"', 'width="20" height="20"')} تأكيد الطلب عبر واتساب</button>
 <p class="text-xs t-muted mt-2 leading-6">بالضغط على الزر سيتم فتح واتساب برسالة جاهزة بتفاصيل طلبك لإرسالها لفريق المبيعات.</p></aside>
@@ -903,10 +910,10 @@ ACT.copy = el => { try { navigator.clipboard.writeText(el.dataset.v); toast('ت�
 function buildOrderMsg(o, t) {
   const L = [];
   L.push(`🛒 *طلب جديد — ${CONFIG.storeName}*`, `رقم الطلب: ${o.id}`, '━━━━━━━━━━━━', '*المنتجات:*');
-  t.lines.forEach((l, i) => L.push(`${i + 1}) ${l.p.name} — ${l.qty} × ${fmt(l.p.price)} = ${money(l.p.price * l.qty)}`));
-  L.push('━━━━━━━━━━━━', `المجموع الفرعي: ${money(t.subtotal)}`);
+  t.lines.forEach((l, i) => L.push(hasPrice(l.p) ? `${i + 1}) ${l.p.name} — ${l.qty} × ${fmt(l.p.price)} = ${money(l.p.price * l.qty)}` : `${i + 1}) ${l.p.name} — الكمية ${l.qty} — السعر عند الطلب`));
+  L.push('━━━━━━━━━━━━', `المجموع الفرعي: ${t.hasUnpriced ? 'السعر عند الطلب' : money(t.subtotal)}`);
   if (t.discount) L.push(`🎟️ كوبون (${t.coupon.code}): − ${money(t.discount)}`);
-  L.push(`🚚 الشحن (${o.gov}${t.zone ? ' — ' + t.zone.name : ''}): ${t.shipping === 0 ? 'مجاني' : money(t.shipping)}`, `✅ *الإجمالي: ${money(t.total)}*`, '━━━━━━━━━━━━', '👤 *بيانات العميل*', `الاسم: ${o.name}`, `الموبايل: ${o.phone}`, `المحافظة: ${o.gov}${o.city ? ' — ' + o.city : ''}`, `العنوان: ${o.address}`);
+  L.push(`🚚 الشحن (${o.gov}${t.zone ? ' — ' + t.zone.name : ''}): ${t.shipping === 0 ? 'مجاني' : money(t.shipping)}`, `✅ *الإجمالي: ${t.hasUnpriced ? 'يتحدد بعد تأكيد الأسعار' : money(t.total)}*`, '━━━━━━━━━━━━', '👤 *بيانات العميل*', `الاسم: ${o.name}`, `الموبايل: ${o.phone}`, `المحافظة: ${o.gov}`, `العنوان بالتفصيل: ${o.address}`);
   if (o.notes) L.push(`ملاحظات: ${o.notes}`);
   L.push('━━━━━━━━━━━━', `💳 طريقة الدفع: ${PAY[o.pay]}`, `⏱️ مدة التوصيل المتوقعة: ${t.zone ? t.zone.days : '-'}`);
   if (o.pay !== 'cod') L.push('', `📎 *تنبيه:* برجاء إرسال صورة إيصال التحويل في نفس هذه المحادثة بعد التحويل إلى ${o.pay === 'etisalat' ? 'اتصالات كاش ' + CONFIG.etisalatCash : 'إنستاباي ' + CONFIG.instapay} لتأكيد الطلب.`);
@@ -930,7 +937,7 @@ function submitCheckout(form) {
   if (first) { toast('راجع البيانات المطلوبة', 'err'); form.elements[first].focus(); return; }
   const t = totals(v('gov'));
   if (!t.lines.length) { toast('السلة فارغة', 'err'); return; }
-  const o = { id: 'DLS-' + Date.now().toString(36).toUpperCase().slice(-6), date: new Date().toISOString(), name: v('name'), phone, gov: v('gov'), city: v('city'), address: v('address'), notes: v('notes'), pay: v('pay') || 'cod', status: 'جديد', total: t.total, items: t.lines.map(l => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: l.p.price })) };
+  const o = { id: 'DLS-' + Date.now().toString(36).toUpperCase().slice(-6), date: new Date().toISOString(), name: v('name'), phone, gov: v('gov'), address: v('address'), notes: v('notes'), pay: v('pay') || 'cod', status: 'جديد', total: t.total, unpriced: t.hasUnpriced, items: t.lines.map(l => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: l.p.price })) };
   o.msg = buildOrderMsg(o, t);
   S.orders.push(o); save('orders'); sendOrderHook(o);
   t.lines.forEach(l => { l.p.stock = Math.max(0, l.p.stock - l.qty); }); save('products');
@@ -944,7 +951,7 @@ R.success = ([id], q) => {
   const blocked = q && q.get('blocked') === '1';
   return { title: 'تم تجهيز طلبك', html: `<div class="container-x py-16 text-center max-w-2xl"><div class="text-7xl mb-3" aria-hidden="true">✅</div><h1 class="sec-title">تم تجهيز طلبك بنجاح!</h1>
   ${blocked ? '<p class="card p-4 mt-4 t-danger font-bold">⚠️ المتصفح حظر فتح واتساب تلقائيًا. اضغط الزر الأخضر بالأسفل لإرسال طلبك يدويًا.</p>' : ''}
-  <p class="t-muted my-3 leading-8">رقم الطلب <b dir="ltr">${esc(o.id)}</b> — الإجمالي <b class="t-price">${money(o.total)}</b>.
+  <p class="t-muted my-3 leading-8">رقم الطلب <b dir="ltr">${esc(o.id)}</b> — الإجمالي <b class="t-price">${o.total === null ? 'يتحدد بعد تأكيد الأسعار' : money(o.total)}</b>.
   لإتمام الطلب أرسل رسالة واتساب الجاهزة لفريق المبيعات${o.pay !== 'cod' ? '، <b>ولا تنسَ إرسال صورة إيصال التحويل في نفس المحادثة</b>' : ''}.</p>
   <div class="flex flex-wrap gap-3 justify-center mt-5"><a class="btn btn-cta" target="_blank" rel="noopener" href="${waLink(o.msg)}">فتح واتساب وإرسال الطلب</a><a class="btn btn-ghost" href="#/track">📦 تتبع طلبك</a><a class="btn btn-ghost" href="#/catalog?reset=1">متابعة التسوق</a></div></div>` };
 };
@@ -1095,7 +1102,7 @@ R.track = () => {
       <div class="flex justify-between"><dt class="t-muted">العميل</dt><dd>${esc(o.name)}</dd></div>
       <div class="flex justify-between"><dt class="t-muted">المحافظة</dt><dd>${esc(o.gov)}</dd></div>
       <div class="flex justify-between"><dt class="t-muted">الدفع</dt><dd>${PAY[o.pay] || o.pay}</dd></div>
-      <div class="flex justify-between"><dt class="t-muted">الإجمالي</dt><dd class="font-bold t-price">${money(o.total)}</dd></div>
+      <div class="flex justify-between"><dt class="t-muted">الإجمالي</dt><dd class="font-bold t-price">${o.total === null ? 'يتحدد بعد تأكيد الأسعار' : money(o.total)}</dd></div>
     </dl>
     <ul class="text-sm mt-3 space-y-1">${o.items.map(it => `<li>${esc(it.name)} × ${it.qty}</li>`).join('')}</ul>
     <a class="btn btn-ghost mt-4" target="_blank" rel="noopener" href="${waLink('مرحبًا، عندي استفسار عن طلبي رقم ' + o.id)}">💬 استفسر عبر واتساب</a>
