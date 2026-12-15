@@ -940,7 +940,7 @@ function submitCheckout(form) {
   const o = { id: 'DLS-' + Date.now().toString(36).toUpperCase().slice(-6), date: new Date().toISOString(), name: v('name'), phone, gov: v('gov'), address: v('address'), notes: v('notes'), pay: v('pay') || 'cod', status: 'جديد', total: t.total, unpriced: t.hasUnpriced, items: t.lines.map(l => ({ id: l.p.id, name: l.p.name, qty: l.qty, price: l.p.price })) };
   o.msg = buildOrderMsg(o, t);
   S.orders.push(o); save('orders'); sendOrderHook(o);
-  t.lines.forEach(l => { l.p.stock = Math.max(0, l.p.stock - l.qty); }); save('products');
+  /* الأصناف بتتخصم من products.js على مسؤول صاحب المتجر، مش من المتصفح: خصمها هنا كان بيخلي الصنف يظهر غير متوفر عند نفس الزائر بعد أول طلب. */
   S.gov = o.gov; save('gov');
   const w = window.open(waLink(o.msg), '_blank');
   S.cart = []; S.couponCode = ''; save('cart'); save('couponCode');
